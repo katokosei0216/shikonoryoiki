@@ -1,18 +1,16 @@
 <?php
+require_once __DIR__ . '/db.php';
 // php/easysearch.php : 簡単検索(嗜好診断)のおすすめ商品を返すAPI
 //   POST (JSON)  {"answers": {"q1":"A", "q2":"D", ..., "q8":"D", "q9":"A", "q10":"B"}}
-//   → あなたの好みの目標値(香り・味・酸味・濃厚さ)を計算し、近い商品を10件返す
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
-
-session_start();
-
-// ===== データベース接続設定 =====
-$host    = 'localhost';
-$db      = 'shikodb';
-$dbUser  = 'root';
-$pass    = 'password';   // ★login.php と同じものにする
-$charset = 'utf8mb4';
+//   → あなたの好みの目標値(香り・味・酸味・濃厚さ)を計算し、近い商品を9件返す
+json_headers();
+if (request_method() !== 'POST') {
+    header('Allow: POST');
+    json_response(['ok' => false, 'message' => 'POSTで送信してください。'], 405);
+}
+if (!is_json_request()) {
+    json_response(['ok' => false, 'message' => 'JSON形式で送信してください。'], 415);
+}
 
 // ===== 判定マスター =====
 // 簡単検索_数値まとめ.xlsx の「マスター」シートと同じ数値。 [香り, 味, 酸味, 濃厚さ]
@@ -34,17 +32,8 @@ const RESULT_COUNT     = 9;   // 返す件数
 const MAX_PER_CATEGORY = 4;    // 同じカテゴリは、まず4件まで(いろいろな種類を出すため)
 const CANDIDATES       = 80;   // 近い順に、何件を候補にするか
 
-// JSONを返して終了する
-function out(array $arr, int $code = 200): void {
-    http_response_code($code);
-    echo json_encode($arr, JSON_UNESCAPED_UNICODE);
-    exit;
-}
-
-
-
 // ===== 回答の読み取りと、目標値の計算 =====
-$input   = json_decode(file_get_contents('php://input'), true);
+$input   = read_json();
 $answers = (is_array($input) && is_array($input['answers'] ?? null)) ? $input['answers'] : [];
 
 $total = [0, 0, 0, 0];
@@ -52,7 +41,7 @@ $seed  = '';
 foreach (array_keys($MASTER) as $q) {            // Q1〜Q8
     $choice = $answers[strtolower($q)] ?? null;  // q1〜q8
     if (!is_string($choice) || !isset($MASTER[$q][$choice])) {
-        out(['ok' => false, 'message' => '質問' . substr($q, 1) . 'の回答が正しくありません。'], 400);
+        json_response(['ok' => false, 'message' => '質問' . substr($q, 1) . 'の回答が正しくありません。'], 400);
     }
     foreach ($MASTER[$q][$choice] as $i => $v) {
         $total[$i] += $v;
@@ -63,11 +52,7 @@ $target = array_map(fn($v) => max(1, min(5, $v)), $total);   // 1〜5 に収め�
 
 // ===== おすすめ商品を探す =====
 try {
-    $pdo = new PDO("mysql:host=$host;dbname=$db;charset=$charset", $dbUser, $pass, [
-        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES   => false,
-    ]);
+    $pdo = db();
 
     // 4つの評価の「ずれ」を二乗して足した値(dist2)が小さい順 = 好みに近い順。
     // 同じ近さのときは、商品IDと回答から決まる並び(回答が同じなら結果も同じ。特定の商品に偏らない)。
@@ -88,7 +73,7 @@ try {
     $candidates = $stmt->fetchAll();
 } catch (PDOException $e) {
     error_log('easysearch.php エラー: ' . $e->getMessage());
-    out(['ok' => false, 'message' => 'サーバーエラーが発生しました。'], 500);
+    json_response(['ok' => false, 'message' => 'サーバーエラーが発生しました。'], 500);
 }
 
 // ===== 近い順に、同じカテゴリが偏りすぎないように選ぶ =====
@@ -130,7 +115,7 @@ foreach ($picked as $row) {
     ];
 }
 
-out([
+json_response([
     'ok'      => true,
     'target'  => ['aroma' => $target[0], 'taste' => $target[1], 'sour' => $target[2], 'richness' => $target[3]],
     'results' => $results,

@@ -1,26 +1,11 @@
 <?php
-
-if (session_status() === PHP_SESSION_NONE) {
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path'     => '/',
-        'secure'   => !empty($_SERVER['HTTPS']),
-        'httponly' => true,
-        'samesite' => 'Lax',
-    ]);
-
-    session_start();
+// 旧API互換用: userName のキーは変更しない。
+require_once __DIR__ . '/session_init.php';
+json_headers();
+if (request_method() !== 'GET') {
+    header('Allow: GET');
+    json_response(['loggedIn' => false], 405);
 }
-
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
-
-if (empty($_SESSION['user_id'])) {
-    echo json_encode(['loggedIn' => false]);
-    exit;
-}
-
-echo json_encode([
-    'loggedIn' => true,
-    'userName' => $_SESSION['user_name'] ?? '',
-], JSON_UNESCAPED_UNICODE);
+start_app_session();
+if (session_user_id() === null) json_response(['loggedIn' => false]);
+json_response(['loggedIn' => true, 'userName' => session_user_name()]);

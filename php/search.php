@@ -1,59 +1,16 @@
 <?php
 declare(strict_types=1);
-header('Content-Type: application/json; charset=UTF-8');
-
-// ---- DB接続設定（YOUR_DB / USER / PASS を実環境の値に変更）----
-const DB_DSN  = 'mysql:host=localhost;dbname=shikodb;charset=utf8mb4';
-const DB_USER = 'root';
-const DB_PASS = 'password';
-
-// 開発中のみ true。500エラー時に原因(DBのエラーメッセージ)をJSONに含める。公開前に false へ
-const DEBUG = true;
+require_once __DIR__ . '/search_helpers.php';
+json_headers();
+if (request_method() !== 'GET') {
+    header('Allow: GET');
+    fail(405, 'method not allowed');
+}
 
 const PER_PAGE = 20;
 
-// ---- 入力ヘルパー ----
-function in_str(string $key): string {
-    $v = $_GET[$key] ?? '';
-    return is_string($v) ? trim($v) : '';
-}
-function in_num(string $key): ?float {
-    $v = in_str($key);
-    return ($v !== '' && is_numeric($v)) ? (float)$v : null;
-}
-function in_score(string $key): ?int {
-    $v = in_str($key);
-    return (ctype_digit($v) && (int)$v >= 1 && (int)$v <= 5) ? (int)$v : null;
-}
-/** 複数選択（name="xxx[]"）。$allowed が null なら任意の文字列を許可 */
-function in_list(string $key, ?array $allowed = null): array {
-    $v = $_GET[$key] ?? [];
-    if (!is_array($v)) $v = [$v];
-    $v = array_values(array_unique(array_filter(
-        array_map(fn($x) => is_string($x) ? trim($x) : '', $v),
-        fn($x) => $x !== ''
-    )));
-    if ($allowed !== null) $v = array_values(array_intersect($v, $allowed));
-    return array_slice($v, 0, 30); // 上限
-}
-function like(string $s): string {
-    return '%' . addcslashes($s, '%_\\') . '%';
-}
-function placeholders(array $a): string {
-    return implode(',', array_fill(0, count($a), '?'));
-}
-function fail(int $code, string $msg): never { // PHP 8.1+
-    http_response_code($code);
-    echo json_encode(['error' => $msg], JSON_UNESCAPED_UNICODE);
-    exit;
-}
-
 try {
-    $pdo = new PDO(DB_DSN, DB_USER, DB_PASS, [
-        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES   => false,
-    ]);
+    $pdo = db();
 
     // ---- カテゴリ（categories.category_code から解決）----
     $category = in_str('category') ?: 'whisky';
@@ -87,28 +44,12 @@ try {
             $countries = $stmt->fetchAll(PDO::FETCH_COLUMN);
         }
 
-        $stmt = $pdo->prepare(
-            'SELECT DISTINCT m.maker_name AS name
-             FROM products p
-             JOIN makers m ON m.maker_id = p.maker_id
-             WHERE p.category_id = ? AND m.maker_name IS NOT NULL AND m.maker_name <> \'\'
-             ORDER BY m.maker_name'
-        );
-        $stmt->execute([(int)$categoryId]);
-        $makers = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        $makers = maker_options($pdo, (int)$categoryId);
 
         // 紙たばこ: ブランド候補
         $brands = [];
         if ($category === 'cigarette') {
-            $stmt = $pdo->prepare(
-                'SELECT DISTINCT td.brand AS name
-                 FROM products p
-                 JOIN tobacco_details td ON td.product_id = p.product_id
-                 WHERE p.category_id = ? AND td.brand <> \'\'
-                 ORDER BY td.brand'
-            );
-            $stmt->execute([(int)$categoryId]);
-            $brands = $stmt->fetchAll(PDO::FETCH_COLUMN);
+            $brands = cigarette_options($pdo, (int)$categoryId);
         }
 
         // 電子タバコの選択肢はDBの実際のシリーズ・種類から作る。
@@ -133,14 +74,13 @@ try {
             $vapeTypes = $stmt->fetchAll(PDO::FETCH_COLUMN);
         }
 
-        echo json_encode([
+        json_response([
             'countries' => $countries,
             'makers'    => $makers,
             'brands'    => $brands,
             'vape_lines' => $vapeLines,
             'vape_types' => $vapeTypes,
-        ], JSON_UNESCAPED_UNICODE);
-        exit;
+        ]);
     }
 
     $joins = [
@@ -171,14 +111,11 @@ try {
             $where[]  = 'm.maker_name LIKE ?';
             $params[] = like($maker);
         }
-        foreach ([
+        add_range_filters($where, $params, [
             ['price_min', 'price_max', 'p.price'],
             ['age_min',   'age_max',   'p.vintage'],
             ['abv_min',   'abv_max',   'p.abv'],
-        ] as [$minKey, $maxKey, $col]) {
-            if (($v = in_num($minKey)) !== null) { $where[] = "$col >= ?"; $params[] = $v; }
-            if (($v = in_num($maxKey)) !== null) { $where[] = "$col <= ?"; $params[] = $v; }
-        }
+        ]);
     }
 
     // ---- 5段階評価（完全一致）----
@@ -210,18 +147,14 @@ try {
             $joins[] = 'LEFT JOIN whisky_details wd ON wd.product_id = p.product_id';
             $map = ['smoke' => 'wd.is_smoky', 'grain' => 'wd.is_grain',
                     'malt'  => 'wd.is_malt',  'blended' => 'wd.is_blended'];
-            $conds = [];
-            foreach (in_list('whisky_type', array_keys($map)) as $t) $conds[] = "{$map[$t]} = 1";
-            if ($conds) $where[] = '(' . implode(' OR ', $conds) . ')';
+            add_flag_group($where, 'whisky_type', $map);
             break;
 
         case 'sake':
             $joins[] = 'LEFT JOIN sake_details sd ON sd.product_id = p.product_id';
             $extraSelect = ', sd.prefecture';
             $map = ['easy' => 'sd.is_easy_to_drink', 'dry' => 'sd.is_dry', 'sweet' => 'sd.is_sweet'];
-            $conds = [];
-            foreach (in_list('sake_type', array_keys($map)) as $t) $conds[] = "{$map[$t]} = 1";
-            if ($conds) $where[] = '(' . implode(' OR ', $conds) . ')';
+            add_flag_group($where, 'sake_type', $map);
             break;
 
         case 'wine':
@@ -238,34 +171,7 @@ try {
             $joins[] = 'LEFT JOIN tobacco_details td ON td.product_id = p.product_id';
             $extraSelect = ', td.brand, td.tar_mg, td.nicotine_mg, td.flavor_type';
 
-            // ブランド
-            if (($b = in_str('brand')) !== '') {
-                $where[]  = 'td.brand LIKE ?';
-                $params[] = like($b);
-            }
-
-            // タール量・ニコチン量（範囲）
-            foreach ([
-                ['tar_min', 'tar_max', 'td.tar_mg'],
-                ['nic_min', 'nic_max', 'td.nicotine_mg'],
-            ] as [$minKey, $maxKey, $col]) {
-                if (($v = in_num($minKey)) !== null) { $where[] = "$col >= ?"; $params[] = $v; }
-                if (($v = in_num($maxKey)) !== null) { $where[] = "$col <= ?"; $params[] = $v; }
-            }
-
-            // 香味・サイズ・パッケージ（グループ内はOR、グループ同士はAND）
-            $groups = [
-                'paper_flavor' => ['regular' => 'td.is_regular', 'menthol' => 'td.is_menthol',
-                                   'capsule' => 'td.is_capsule', 'flavor'  => 'td.is_flavor'],
-                'paper_size'   => ['short' => 'td.is_short', 'king' => 'td.is_king',
-                                   'long'  => 'td.is_long',  'slim' => 'td.is_slim'],
-                'paper_pack'   => ['soft' => 'td.is_soft', 'box' => 'td.is_box'],
-            ];
-            foreach ($groups as $key => $map) {
-                $conds = [];
-                foreach (in_list($key, array_keys($map)) as $t) $conds[] = "{$map[$t]} = 1";
-                if ($conds) $where[] = '(' . implode(' OR ', $conds) . ')';
-            }
+            add_cigarette_filters($where, $params, 'paper_');
             break;
 
         case 'vape':
@@ -306,13 +212,7 @@ try {
                     'legacy' => 'vd.is_legacy_compatible'
                 ],
             ];
-            foreach ($groups as $key => $map) {
-                $conditions = [];
-                foreach (in_list($key, array_keys($map)) as $name) {
-                    $conditions[] = $map[$name] . ' = 1';
-                }
-                if ($conditions) $where[] = '(' . implode(' OR ', $conditions) . ')';
-            }
+            foreach ($groups as $key => $map) add_flag_group($where, $key, $map);
             break;
 
         case 'cocktail':
@@ -358,31 +258,14 @@ try {
     }
 
     // ---- 実行 ----
-    $page    = max(1, (int)(in_str('page') ?: 1));
-    $offset  = ($page - 1) * PER_PAGE;
     $fromSql = 'FROM products p ' . implode(' ', $joins) . ' WHERE ' . implode(' AND ', $where);
 
-    $stmt = $pdo->prepare("SELECT COUNT(*) $fromSql");
-    $stmt->execute($params);
-    $total = (int)$stmt->fetchColumn();
-
-    $sql = "SELECT p.product_id, p.product_name, p.price, p.abv, p.vintage, p.image_path,
-                   c.country_name, m.maker_name $extraSelect
-            $fromSql
-            ORDER BY p.created_at DESC, p.product_id DESC
-            LIMIT " . PER_PAGE . " OFFSET " . $offset;
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
-
-    echo json_encode([
-        'category' => $category,
-        'total'    => $total,
-        'page'     => $page,
-        'per_page' => PER_PAGE,
-        'items'    => $stmt->fetchAll(PDO::FETCH_ASSOC),
-    ], JSON_UNESCAPED_UNICODE);
+    json_response(search_page($pdo, $category,
+        'p.product_id, p.product_name, p.price, p.abv, p.vintage, p.image_path,
+         c.country_name, m.maker_name ' . $extraSelect,
+        $fromSql, 'p.created_at DESC, p.product_id DESC', $params, PER_PAGE));
 
 } catch (PDOException $e) {
     error_log($e->getMessage());
-    fail(500, DEBUG ? 'DB error: ' . $e->getMessage() : 'server error');
+    fail(500, 'server error');
 }

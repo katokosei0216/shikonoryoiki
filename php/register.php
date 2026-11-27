@@ -1,17 +1,6 @@
 <?php
-// ===== データベース接続設定 =====
-$host    = 'localhost';
-$db      = 'shikodb';
-$user    = 'root';
-$pass    = 'password';
-$charset = 'utf8mb4';
-
-$dsn = "mysql:host=$host;dbname=$db;charset=$charset";
-$options = [
-    PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    PDO::ATTR_EMULATE_PREPARES   => false,
-];
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/validation.php';
 
 // 登録画面へエラー付きで戻す（このPHPは php/ フォルダ、HTMLは html/ フォルダにある）
 function redirect_error(string $message): void {
@@ -19,46 +8,36 @@ function redirect_error(string $message): void {
     exit;
 }
 
-try {
-    $pdo = new PDO($dsn, $user, $pass, $options);
-} catch (PDOException $e) {
-    // 開発中は画面にも原因を出す。公開時は下の exit のメッセージを固定文にすること
-    error_log('DB接続失敗: ' . $e->getMessage());
-    exit('データベース接続失敗: ' . $e->getMessage());
-}
-
 // POST以外でアクセスされた場合は登録画面へ戻す
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+if (request_method() !== 'POST') {
     header('Location: ../html/register.html');
     exit;
 }
 
-$user_name        = trim($_POST['user_name'] ?? '');
-$email            = trim($_POST['email'] ?? '');
-$password         = $_POST['password'] ?? '';
-$confirm_password = $_POST['confirm_password'] ?? '';
+$user_name        = trim(input_string($_POST, 'user_name'));
+$email            = trim(input_string($_POST, 'email'));
+$password         = input_string($_POST, 'password');
+$confirm_password = input_string($_POST, 'confirm_password');
 
 // ===== バリデーション =====
 if ($user_name === '' || $email === '' || $password === '' || $confirm_password === '') {
     redirect_error('すべての項目を入力してください。');
 }
-if (mb_strlen($user_name) > 50) {
+if (!valid_user_name($user_name)) {
     redirect_error('ユーザー名は50文字以内で入力してください。');
 }
-if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255) {
+if (!valid_email($email)) {
     redirect_error('有効なメールアドレスを入力してください。');
 }
-if (mb_strlen($password) < 8) {
-    redirect_error('パスワードは8文字以上で入力してください。');
-}
-if (strlen($password) > 72) {   // bcrypt は72バイトまで
-    redirect_error('パスワードは72バイト以内（半角で72文字程度）で入力してください。');
+if (($error = new_password_error($password)) !== null) {
+    redirect_error($error);
 }
 if ($password !== $confirm_password) {
     redirect_error('パスワードが一致しません。');
 }
 
 try {
+    $pdo = db();
     // メールアドレスの重複チェック（★ users ではなく user_id を取得する）
     $stmt = $pdo->prepare('SELECT user_id FROM users WHERE email = ?');
     $stmt->execute([$email]);

@@ -1,18 +1,9 @@
 <?php
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/session_init.php';
 
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
-
-// セッションの Cookie 設定(JavaScriptから読めない・別サイトからの送信では送らない)
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path'     => '/',
-    'secure'   => !empty($_SERVER['HTTPS']),   // https のときだけ secure を付ける
-    'httponly' => true,
-    'samesite' => 'Lax',
-]);
-session_start();
+require_once __DIR__ . '/validation.php';
+start_app_session();
 
 // 戻り先を安全な同一フォルダ内のHTMLパスに限定する
 function resolve_login_redirect(?string $raw): string {
@@ -43,45 +34,26 @@ function redirect_error(string $message, ?string $rawRedirect = null): void {
 }
 
 // POST以外でアクセスされた場合はログイン画面へ戻す
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+if (request_method() !== 'POST') {
     header('Location: ../html/login.html');
     exit;
 }
 
-$rawRedirect = $_POST['redirect'] ?? null;
+$rawRedirect = input_string($_POST, 'redirect');
 
-// ===== データベース接続設定 =====
-$host   = "localhost";
-$dbname = "shikodb";
-$user   = "root";
-$pass   = "password";   // ★register.php に書いたものと同じにする
-
-try {
-    $pdo = new PDO(
-        "mysql:host=$host;dbname=$dbname;charset=utf8mb4",
-        $user,
-        $pass
-    );
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
-    $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
-} catch (PDOException $e) {
-    error_log('DB接続失敗: ' . $e->getMessage());
-    die("接続失敗：" . $e->getMessage());
-}
-
-$email    = trim($_POST['email'] ?? '');
-$password = $_POST['password'] ?? '';
+$email    = trim(input_string($_POST, 'email'));
+$password = input_string($_POST, 'password');
 
 // ===== 入力チェック =====
 if ($email === '' || $password === '') {
     redirect_error('メールアドレスとパスワードを入力してください。', $rawRedirect);
 }
-if (strlen($email) > 255 || strlen($password) > 1024) {
+if (strlen($email) > 255 || strlen($password) > 1024 || !valid_password_encoding($password)) {
     redirect_error('メールアドレスまたはパスワードが違います。', $rawRedirect);
 }
 
 try {
+    $pdo = db();
     $sql  = "SELECT user_id, user_name, password_hash FROM users WHERE email = :email";
     $stmt = $pdo->prepare($sql);
     $stmt->bindParam(':email', $email);
@@ -90,9 +62,10 @@ try {
     $account = $stmt->fetch();
 
     if ($account) {
-        $ok = password_verify($password, $account['password_hash']);
+        $ok = verify_account_password($password, $account['password_hash']);
     } else {
-        password_hash($password, PASSWORD_DEFAULT);
+        // 固定のダミーハッシュで未登録時も同様の検証コストにする。
+        password_verify($password, '$2y$12$Mm02QGtT7Ik4L4cuKG2UPOJZQedf0Re55J6UHE5loUwmrRrVE/yfm');
         $ok = false;
     }
 
@@ -100,13 +73,14 @@ try {
         redirect_error('メールアドレスまたはパスワードが違います。', $rawRedirect);
     }
 
-    if (password_needs_rehash($account['password_hash'], PASSWORD_DEFAULT)) {
-        $upd = $pdo->prepare('UPDATE users SET password_hash = ? WHERE user_id = ?');
-        $upd->execute([password_hash($password, PASSWORD_DEFAULT), $account['user_id']]);
+    if (strlen($password) <= 72 && password_needs_rehash($account['password_hash'], PASSWORD_DEFAULT)) {
+        $upd = $pdo->prepare('UPDATE users SET password_hash = ? WHERE user_id = ? AND password_hash = ?');
+        $upd->execute([password_hash($password, PASSWORD_DEFAULT), $account['user_id'], $account['password_hash']]);
     }
 
     // ログイン成功: セッションIDを新しくしてから、ユーザー情報を保存する
     session_regenerate_id(true);
+    $_SESSION = [];
     $_SESSION['user_id']   = (int)$account['user_id'];
     $_SESSION['user_name'] = $account['user_name'];
 

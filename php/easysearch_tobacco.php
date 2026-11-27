@@ -5,35 +5,30 @@
  * 回答とDBの実値を照合し、商品上位9件を返す。嗜好との一致度であり、安全性の評価ではない。
  */
 declare(strict_types=1);
-header('Content-Type: application/json; charset=UTF-8');
-header('Cache-Control: no-store');
-session_start();
-
-// 他のPHPと同じDB接続情報に合わせてください。別のPHPは変更しません。
-const EASY_DB_DSN = 'mysql:host=localhost;dbname=shikodb;charset=utf8mb4';
-const EASY_DB_USER = 'root';
-const EASY_DB_PASS = 'password';
-const EASY_RESULT_COUNT = 9;
-
-function respond(array $data, int $status = 200): never {
-    http_response_code($status);
-    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
-    exit;
+require_once __DIR__ . '/db.php';
+json_headers();
+if (request_method() !== 'POST') {
+    header('Allow: POST');
+    json_response(['ok' => false, 'message' => 'POSTで送信してください。'], 405);
+}
+if (!is_json_request()) {
+    json_response(['ok' => false, 'message' => 'JSON形式で送信してください。'], 415);
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') respond(['ok' => false, 'message' => 'POSTで送信してください。'], 405);
-$input = json_decode((string)file_get_contents('php://input'), true);
-if (!is_array($input)) respond(['ok' => false, 'message' => 'リクエストが不正です。'], 400);
+const EASY_RESULT_COUNT = 9;
+
+$input = read_json();
+if (!is_array($input)) json_response(['ok' => false, 'message' => 'リクエストが不正です。'], 400);
 $category = $input['category'] ?? null;
-if (!in_array($category, ['cigarette', 'vape'], true)) respond(['ok' => false, 'message' => 'カテゴリが不正です。'], 400);
+if (!in_array($category, ['cigarette', 'vape'], true)) json_response(['ok' => false, 'message' => 'カテゴリが不正です。'], 400);
 $answers = $input['answers'] ?? null;
-if (!is_array($answers)) respond(['ok' => false, 'message' => '回答が不正です。'], 400);
+if (!is_array($answers)) json_response(['ok' => false, 'message' => '回答が不正です。'], 400);
 $allowed = $category === 'cigarette' ? [5, 5, 5, 5, 3, 3, 5, 5] : [3, 5, 5, 5, 5, 3, 3, 5];
 for ($i = 1; $i <= count($allowed); ++$i) {
     $choice = $answers['q' . $i] ?? null;
     if (!is_string($choice) || strlen($choice) !== 1 ||
         $choice < 'A' || $choice > chr(64 + $allowed[$i - 1])) {
-        respond(['ok' => false, 'message' => "Q{$i}の回答を確認してください。"], 400);
+        json_response(['ok' => false, 'message' => "Q{$i}の回答を確認してください。"], 400);
     }
 }
 
@@ -117,11 +112,7 @@ function rateVape(array $p, array $a): float {
 }
 
 try {
-    $pdo = new PDO(EASY_DB_DSN, EASY_DB_USER, EASY_DB_PASS, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
-    ]);
+    $pdo = db();
     if ($category === 'cigarette') {
         $sql = 'SELECT p.product_id, p.product_name, p.price, c.category_name,
                        td.brand, td.flavor_type, td.tar_mg, td.nicotine_mg,
@@ -148,7 +139,7 @@ try {
     $products = $stmt->fetchAll();
 } catch (PDOException $e) {
     error_log('easysearch_tobacco.php: ' . $e->getMessage());
-    respond(['ok' => false, 'message' => 'データベースに接続できないか、商品テーブルを読み込めませんでした。'], 500);
+    json_response(['ok' => false, 'message' => 'データベースに接続できないか、商品テーブルを読み込めませんでした。'], 500);
 }
 
 // 同点の商品の順番を、回答セットとIDから安定して決める。
@@ -177,4 +168,4 @@ foreach (array_slice($products, 0, EASY_RESULT_COUNT) as $p) {
         'spec_summary' => $summary,
     ];
 }
-respond(['ok' => true, 'category' => $category, 'total' => count($products), 'results' => $results]);
+json_response(['ok' => true, 'category' => $category, 'total' => count($products), 'results' => $results]);

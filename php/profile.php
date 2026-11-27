@@ -1,42 +1,49 @@
 <?php
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/session_init.php';
+require_once __DIR__ . '/validation.php';
 // php/profile.php : マイページ用API
 //   GET  … ログイン中のユーザー「自身」の情報・お気に入り・コメント履歴をJSONで返す
 //   POST … ユーザー名 / メールアドレス / パスワードの更新
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
+json_headers();
 
-session_start();
+start_app_session();
 
 function respond(int $status, array $body): void {
-    http_response_code($status);
-    echo json_encode($body, JSON_UNESCAPED_UNICODE);
-    exit;
+    json_response($body, $status);
 }
 
 // ===== ログイン確認 =====
 // ユーザーIDは必ずセッションから取る(画面から送られた値は使わない)
-if (empty($_SESSION['user_id'])) {
+if (($userId = session_user_id()) === null) {
     respond(401, ['ok' => false, 'message' => 'ログインしてください。']);
 }
-$userId = (int)$_SESSION['user_id'];
 
 // 更新リクエストの正当性を確認するための合言葉(CSRF対策)
-if (empty($_SESSION['csrf'])) {
-    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+ensure_csrf();
+
+if (!in_array(request_method(), ['GET', 'POST'], true)) {
+    header('Allow: GET, POST');
+    respond(405, ['ok' => false, 'message' => '許可されていないリクエストです。']);
+}
+if (request_method() === 'POST') {
+    // JSON以外は受け付けない(別サイトのフォームからの送信を防ぐ)
+    if (!is_json_request()) {
+        respond(415, ['ok' => false, 'message' => '不正なリクエストです。']);
+    }
+    $input = read_json();
+    if (!is_array($input)) {
+        respond(400, ['ok' => false, 'message' => '不正なリクエストです。']);
+    }
+
+    // 合言葉の確認
+    if (!valid_csrf($input['csrf'] ?? null)) {
+        respond(403, ['ok' => false, 'message' => '不正なリクエストです。ページを再読み込みしてください。']);
+    }
 }
 
-// ===== データベース接続設定 =====
-$host   = 'localhost';
-$dbname = 'shikodb';
-$dbuser = 'root';
-$dbpass = 'password';   // ★login.php と同じものにする
-
 try {
-    $pdo = new PDO("mysql:host=$host;dbname=$dbname;charset=utf8mb4", $dbuser, $dbpass, [
-        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES   => false,
-    ]);
+    $pdo = db();
 } catch (PDOException $e) {
     error_log('DB接続失敗: ' . $e->getMessage());
     respond(500, ['ok' => false, 'message' => 'サーバーエラーが発生しました。']);
@@ -50,13 +57,12 @@ try {
 
     if (!$account) {
         // セッションは残っているのにユーザーが存在しない(削除された等)
-        $_SESSION = [];
-        session_destroy();
+        clear_app_session();
         respond(401, ['ok' => false, 'message' => 'ログインしてください。']);
     }
 
     // ==================== GET: マイページのデータ取得 ====================
-    if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    if (request_method() === 'GET') {
 
         // お気に入り(自分の分だけ)
         $stmt = $pdo->prepare(
@@ -94,44 +100,25 @@ try {
         ]);
     }
 
-    // ==================== POST: 会員情報の更新 ====================
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        respond(405, ['ok' => false, 'message' => '許可されていないリクエストです。']);
+    foreach (['name', 'email', 'newPassword', 'currentPassword'] as $key) {
+        if (array_key_exists($key, $input) && !is_string($input[$key])) {
+            respond(400, ['ok' => false, 'message' => '入力値が正しくありません。']);
+        }
     }
-
-    // JSON以外は受け付けない(別サイトのフォームからの送信を防ぐ)
-    if (stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== 0) {
-        respond(415, ['ok' => false, 'message' => '不正なリクエストです。']);
-    }
-    $input = json_decode(file_get_contents('php://input'), true);
-    if (!is_array($input)) {
-        respond(400, ['ok' => false, 'message' => '不正なリクエストです。']);
-    }
-
-    // 合言葉の確認
-    if (!hash_equals($_SESSION['csrf'], (string)($input['csrf'] ?? ''))) {
-        respond(403, ['ok' => false, 'message' => '不正なリクエストです。ページを再読み込みしてください。']);
-    }
-
-    $name            = trim((string)($input['name'] ?? ''));
-    $email           = trim((string)($input['email'] ?? ''));
-    $newPassword     = (string)($input['newPassword'] ?? '');
-    $currentPassword = (string)($input['currentPassword'] ?? '');
+    $name            = trim(input_string($input, 'name'));
+    $email           = trim(input_string($input, 'email'));
+    $newPassword     = input_string($input, 'newPassword');
+    $currentPassword = input_string($input, 'currentPassword');
 
     // ----- 入力チェック -----
-    if ($name === '' || mb_strlen($name) > 50) {
+    if (!valid_user_name($name)) {
         respond(400, ['ok' => false, 'message' => 'ユーザー名は1〜50文字で入力してください。']);
     }
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255) {
+    if (!valid_email($email)) {
         respond(400, ['ok' => false, 'message' => '有効なメールアドレスを入力してください。']);
     }
-    if ($newPassword !== '') {
-        if (mb_strlen($newPassword) < 8) {
-            respond(400, ['ok' => false, 'message' => 'パスワードは8文字以上で入力してください。']);
-        }
-        if (strlen($newPassword) > 72) {   // bcrypt は72バイトまで
-            respond(400, ['ok' => false, 'message' => 'パスワードは72バイト以内(半角で72文字程度)で入力してください。']);
-        }
+    if ($newPassword !== '' && ($error = new_password_error($newPassword)) !== null) {
+        respond(400, ['ok' => false, 'message' => $error]);
     }
 
     $emailChanged    = (mb_strtolower($email) !== mb_strtolower($account['email']));
@@ -142,7 +129,7 @@ try {
         if ($currentPassword === '') {
             respond(400, ['ok' => false, 'message' => '現在のパスワードを入力してください。']);
         }
-        if (strlen($currentPassword) > 1024 || !password_verify($currentPassword, $account['password_hash'])) {
+        if (!verify_account_password($currentPassword, $account['password_hash'])) {
             respond(403, ['ok' => false, 'message' => '現在のパスワードが正しくありません。']);
         }
     }
