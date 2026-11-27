@@ -8,8 +8,38 @@ function in_str(string $key): string {
     return is_string($v) ? trim($v) : '';
 }
 function in_num(string $key): ?float {
-    $v = in_str($key);
-    return ($v !== '' && is_numeric($v) && is_finite((float)$v)) ? (float)$v : null;
+    // パラメータが送信されていない場合
+    if (!array_key_exists($key, $_GET)) {
+        return null;
+    }
+
+    $v = $_GET[$key];
+
+    // 文字列以外（配列など）の入力を拒否
+    if (!is_string($v)) {
+        fail(400, $key . ' must be numeric');
+    }
+
+    $v = trim($v);
+
+    // 空欄の場合は検索条件なし
+    if ($v === '') {
+        return null;
+    }
+
+    // 数値以外の入力を拒否
+    if (!is_numeric($v)) {
+        fail(400, $key . ' must be numeric');
+    }
+
+    $number = (float)$v;
+
+    // 無限大などの不正な数値を拒否
+    if (!is_finite($number)) {
+        fail(400, $key . ' must be a finite number');
+    }
+
+    return $number;
 }
 function in_score(string $key): ?int {
     $v = in_str($key);
