@@ -15,7 +15,7 @@
   </div>
   <div class="box-card">
     <div class="detail-grid">
-      <!-- 画面左半分 -->
+      <!-- 左画面 -->
       <div>
         <div class="detail-meta" id="detailMeta">読み込み中...</div>
         <h1 class="detail-title" id="detailTitle">読み込み中...</h1>
@@ -66,7 +66,7 @@
         </div>
       </div>
 
-      <!-- 画面右半分 -->
+      <!-- 右画面 -->
       <div>
         <div style="margin-bottom:20px;">
           <h3 style="font-size:14px;color:var(--gold-light);margin-top:0;">商品情報</h3>
@@ -112,7 +112,6 @@
       <span></span>
     </div>
     <div style="display:flex;gap:15px;margin-bottom:20px;flex-wrap:wrap;">
-      <!-- ④ 拡大モーダルの3か所に id を付ける (1つ目) -->
       <select class="form-control" id="reviewStarFilter" style="width:150px;">
         <option value="">すべての星数</option>
         <option value="5">★5</option>
@@ -121,10 +120,9 @@
         <option value="2">★2</option>
         <option value="1">★1</option>
       </select>
-      <!-- ④ 拡大モーダルの3か所に id を付ける (2つ目) -->
       <input type="text" class="form-control" id="reviewKeyword" style="flex:1;" placeholder="コメント・ユーザー名で検索...">
     </div>
-    <!-- ④ 拡大モーダルの3か所に id を付ける (3つ目) -->
+    
     <div id="reviewListModal"><p class="review-loading">読み込み中...</p></div>
   </div>
 </div>
