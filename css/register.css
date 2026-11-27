@@ -6,6 +6,7 @@
     display: flex;
     align-items: center;
   }
+  
   .password-input-wrap .form-control {
     padding-right: 40px;
   }

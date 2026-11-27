@@ -6,3 +6,4 @@
 .answer-card:hover { border-color: var(--gold-light); transform: translateY(-3px); }
 .answer-card small { line-height: 1.6; }
 @media (max-width:520px) { .answer-grid { grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); gap:10px; } .answer-card { padding:16px 10px; min-height:180px; height:auto; } }
+

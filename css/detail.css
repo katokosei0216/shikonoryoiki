@@ -73,6 +73,7 @@
 .review-heading-actions a.icon-btn { text-decoration: none; }
 .review-loading { font-size: 13px; color: var(--muted); }
 
+
 /* 商品別口コミ：件数明示、6件目以降の展開操作を追加 */
 .review-list-count { margin: 6px 0 8px; font-size: 12px; color: var(--muted); }
 .review-show-more { display: block; margin: 10px auto 0; padding: 7px 18px; }
