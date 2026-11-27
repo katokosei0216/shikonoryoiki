@@ -1,4 +1,9 @@
-/* 嗜好の領域 | ホーム限定の隠し演出。既存の index.css は変更しません。 */
+/* 嗜好の領域：ホーム限定の隠し演出
+ * 1. 共通トリガー  2. 虹色発光  3. 回転と同時発動
+ * 4. DVD移動     5. 回転速度・通知  6. 一括スイッチ
+ */
+
+/* 1. 共通トリガー */
 .home-body .home-secret-trigger {
   position: relative;
   z-index: 1001;
@@ -14,7 +19,7 @@
 .home-body #siteHeader .header-title { z-index: 1001; }
 .home-body .header-title-text.home-secret-trigger { display: inline-block; }
 
-/* 虹色：元のカードの背景はそのままに虹色の光を重ねる */
+/* 2. 虹色：元のカードの背景はそのままに虹色の光を重ねる */
 .home-body.secret-rainbow .secret-rainbow-surface {
   position: relative;
   isolation: isolate;
@@ -38,25 +43,51 @@
   mix-blend-mode: screen;
   animation: home-secret-rainbow-flow 2.6s linear infinite;
 }
-/* 白い日本酒カードには乗算で色を見せる */
-.home-body.secret-rainbow .sake.secret-rainbow-surface::before { mix-blend-mode: multiply; opacity: .58; }
+/* 白背景の日本酒カードは虹色を保ちつつ、発光強度をほかのカードと統一する。 */
+.home-body.secret-rainbow .sake.secret-rainbow-surface::before {
+  mix-blend-mode: normal;
+  opacity: .65;
+}
+/* 日本酒専用の強い box-shadow と専用アニメーションは廃止。
+   共通の home-secret-halo を使用することで全カードの光量を揃える。 */
 .home-body.secret-rainbow .login-button.secret-rainbow-surface {
   overflow: hidden;
   background: linear-gradient(110deg, #4d1835, #253d76, #126251, #594a13, #4d1835);
   background-size: 260% 100%;
   animation: home-secret-halo 2.8s linear infinite, home-secret-rainbow-flow 2.6s linear infinite;
 }
+/* 全10ボタン共通：日本酒を含め、虹色モード中はすべて同じ強さで発光 */
 @keyframes home-secret-halo {
-  0%, 100% { box-shadow: 0 0 12px #fa529a99, 0 0 26px #ae68ef70, 0 8px 22px #0006; }
-  25% { box-shadow: 0 0 12px #ffe24bba, 0 0 28px #fb8e3670, 0 8px 22px #0006; }
-  50% { box-shadow: 0 0 12px #42f699b8, 0 0 28px #36d5ee78, 0 8px 22px #0006; }
-  75% { box-shadow: 0 0 12px #628dffbb, 0 0 28px #a462ff78, 0 8px 22px #0006; }
+  0%, 100% {
+    box-shadow:
+      0 0 14px 5px #fa529aee,
+      0 0 35px 11px #ae68efc5,
+      0 0 61px 17px #fa529a75;
+  }
+  25% {
+    box-shadow:
+      0 0 14px 5px #ffe24bee,
+      0 0 35px 11px #fb8e36c5,
+      0 0 61px 17px #ffe24b75;
+  }
+  50% {
+    box-shadow:
+      0 0 14px 5px #42f699ee,
+      0 0 35px 11px #36d5eec5,
+      0 0 61px 17px #42f69975;
+  }
+  75% {
+    box-shadow:
+      0 0 14px 5px #628dffee,
+      0 0 35px 11px #a462ffc5,
+      0 0 61px 17px #628dff75;
+  }
 }
 @keyframes home-secret-rainbow-flow {
   to { background-position: -160% 0, 300% 0; }
 }
 
-/* 回転は独立した rotate を使用。DVD移動の transform と同時に使える */
+/* 3. 回転は独立した rotate を使用。DVD移動の transform と同時に使える */
 .home-body.secret-spinning .secret-motion-target {
   transform-origin: center;
   animation: home-secret-rapid-spin .95s linear infinite;
@@ -75,7 +106,7 @@
   to   { rotate: 360deg; }
 }
 
-/* 元のグリッドを保持しながら、ボタンだけを画面全体で跳ね返らせる */
+/* 4. 元のグリッドを保持しながら、ボタンだけを画面全体で跳ね返らせる */
 .home-body .home-secret-placeholder { visibility: hidden; pointer-events: none; }
 .home-body .home-secret-flyer {
   position: fixed !important;
@@ -89,12 +120,60 @@
 }
 .home-body .home-secret-flyer:hover { filter: brightness(1.1); }
 
-@media (prefers-reduced-motion: reduce) {
-  .home-body.secret-rainbow .secret-rainbow-surface,
-  .home-body.secret-spinning .secret-motion-target,
-  .home-body.secret-spinning.secret-rainbow .secret-motion-target.secret-rainbow-surface,
-  .home-body.secret-rainbow .secret-rainbow-surface::before {
-    animation: none !important;
+/* 5. 回転速度・通知：明示的にONにした演出はOSの視覚効果軽減設定に関係なく動かす。 */
+.home-body.secret-spinning .secret-motion-target { animation-duration: .85s; }
+.home-body.secret-spinning.secret-rainbow .secret-motion-target.secret-rainbow-surface { animation-duration: .85s, 2.8s; }
+.home-body.secret-spinning.secret-rainbow .secret-motion-target.secret-rainbow-surface.login-button { animation-duration: .85s, 2.8s, 2.6s; }
+#shiko-secret-status {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  z-index: 2147483000; padding: 10px 18px; border: 1px solid #c8a96d;
+  background: #181914ed; color: #f1dfa3; font: 14px system-ui, sans-serif;
+  border-radius: 6px; opacity: 0; pointer-events: none;
+  transition: opacity .18s ease; white-space: nowrap;
+}
+#shiko-secret-status.visible { opacity: 1; }
+
+/* 6. マイページより下のフッター領域に配置。絶対位置指定を使わず、
+   スマホで3枚のナビゲーションカードが縦積みになっても重ならない。 */
+.home-body .home-secret-footer {
+  width: min(990px, calc(100% - 28px));
+  min-height: 64px;
+  padding: 10px 0;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.home-body #shikoAllEffectsToggle {
+  position: static;
+  display: block;
+  width: clamp(120px, 24vw, 220px);
+  min-width: 120px;
+  min-height: 44px;
+  height: 44px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  appearance: none;
+  -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (max-width: 768px) {
+  .home-body .home-secret-footer {
+    padding: 8px 0 max(8px, env(safe-area-inset-bottom));
   }
-  .home-body.secret-spinning .secret-motion-target { rotate: none !important; }
+  .home-body #shikoAllEffectsToggle {
+    width: min(180px, 44vw);
+    min-height: 48px;
+    height: 48px;
+  }
+}
+.home-body #shikoAllEffectsToggle:focus-visible {
+  outline: 2px dashed #e1c766;
+  outline-offset: 2px;
 }
