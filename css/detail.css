@@ -1,4 +1,4 @@
-/* 長い口コミによりGrid列が最小内容幅まで広がるのを防止 */
+/* 長い口コミで最小内容幅まで広がるのを防止 */
 .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px; }
 .detail-grid > div { min-width: 0; }
 .detail-meta { font-size: 13px; color: var(--muted); margin-bottom: 5px; }
@@ -34,7 +34,7 @@
     font-size: 13px;
     color: #ccc;
 }
-/* 通常表示は4行まで。拡大表示では省略せず全文を表示 */
+/* 通常表示は4行、拡大表示では省略なし  */
 .comment-text.truncated {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -55,7 +55,7 @@
 .heart-btn.is-favorite { background: rgba(156,22,30,.18); color: #ff6b76; }
 .heart-btn:disabled { opacity: .6; cursor: wait; }
 
-/* 口コミの投稿フォーム：既存の黒×ゴールドの配色に合わせる */
+/* 口コミの投稿フォーム*/
 .review-form-box { margin-bottom: 20px; background: #10110e; padding: 12px; border: 1px solid #2d2618; }
 .review-field-label { display: block; font-size: 12px; color: var(--muted); margin: 0 0 7px; }
 .star-rating-select .star { appearance: none; border: 0; padding: 0; background: transparent; color: #666; font: inherit; cursor: pointer; line-height: 1.3; }
@@ -73,19 +73,19 @@
 .review-heading-actions a.icon-btn { text-decoration: none; }
 .review-loading { font-size: 13px; color: var(--muted); }
 
-/* 商品別口コミ：件数を明示し、6件目以降の展開操作を追加 */
+/* 商品別口コミ：件数明示、6件目以降の展開操作を追加 */
 .review-list-count { margin: 6px 0 8px; font-size: 12px; color: var(--muted); }
 .review-show-more { display: block; margin: 10px auto 0; padding: 7px 18px; }
 .review-show-more[hidden] { display: none; }
 .review-heading-actions button:disabled { opacity: 0.5; cursor: wait; }
 
-/* 入力中の長文も、フォーム幅内で自然に折り返す */
+/* 入力中の長文折り返し */
 .review-form-box, .review-form-box textarea, .review-feedback {
     min-width: 0;
     max-width: 100%;
     overflow-wrap: anywhere;
 }
 .review-form-box textarea { white-space: pre-wrap; word-break: normal; }
-/* 拡大モーダルも長い口コミで横に伸びない */
+/* 拡大モーダル、長い口コミで横に伸びない */
 #detailCommentModal .modal-content { min-width: 0; max-width: 100%; }
 #reviewListModal .comment-text { white-space: pre-wrap; }

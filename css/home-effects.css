@@ -1,4 +1,4 @@
-/* 嗜好の領域 | ホーム限定の隠し演出。既存の index.css は変更しません。 */
+/* ホーム限定隠し演出 */
 .home-body .home-secret-trigger {
   position: relative;
   z-index: 1001;
@@ -14,7 +14,7 @@
 .home-body #siteHeader .header-title { z-index: 1001; }
 .home-body .header-title-text.home-secret-trigger { display: inline-block; }
 
-/* 虹色：元のカードの背景はそのままに虹色の光を重ねる */
+/* 虹色 */
 .home-body.secret-rainbow .secret-rainbow-surface {
   position: relative;
   isolation: isolate;

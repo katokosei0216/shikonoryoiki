@@ -74,7 +74,7 @@
 .vape-device:before { content: ""; position: absolute; left: 7px; top: -13px; width: 13px; height: 14px; background: #26302d; border-radius: 3px 3px 0 0; }
 .vape-device:after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 20px; height: 18px; border: 1px solid #b6f5d6aa; }
 
-/* --- 下部ナビゲーション（上部カードと統一した外枠・二重枠・質感） --- */
+/* --- 下部ナビゲーション上部カードと統一 --- */
 .bottom-navigation { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; align-items: center; width: min(990px, 100%); margin: 0 auto; }
 .bottom-panel {
     height: 98px; position: relative; display: flex; align-items: center; gap: 16px; padding: 0 22px;
@@ -82,7 +82,7 @@
     box-shadow: inset 0 0 0 5px rgba(255,255,255,.025), 0 8px 22px rgba(0,0,0,.32);
     overflow: hidden; transition: .18s;
 }
-/* 上部カード(.preference-card:after)と完全に揃えた内側の二重細線フレーム */
+/* 上部カードと揃えた内側の二重細線フレーム */
 .bottom-panel:after {
     content: ""; position: absolute; inset: 5px; border: 1px solid rgba(255,255,255,.10); pointer-events: none;
 }
@@ -93,15 +93,15 @@
     border-color: rgba(220,194,111,.28);
 }
 
-/* お酒の簡易検索：琥珀（ウイスキー・ワインの深み）ベース */
+/* お酒の簡易検索 */
 .search-panel.alcohol-search {
     background: linear-gradient(135deg, #ff9101, #cc7401 50%, #da831198);
 }
-/* タバコの簡易検索：スモーキーチャコール＆ディープグリーンベース */
+/* タバコの簡易検索*/
 .search-panel.tobacco-search {
     background: linear-gradient(135deg, #6fa090, #326955 50%, #478b79);
 }
-/* マイページ：既存の重厚なクリムゾンレッド */
+/* マイページ*/
 .mypage-panel {
     background: linear-gradient(115deg, #50a7c9, #217cd1 50%, #0440c2);
 }
@@ -121,7 +121,7 @@
     transform: scale(1.08);
 }
 
-/* テキスト＆サブタグ（.section-label や .card-sub とトーンを統一） */
+/* テキスト＆サブタグ */
 .panel-text { display: flex; flex-direction: column; gap: 3px; z-index: 2; }
 .panel-tag {
     display: inline-flex; align-items: center; font: 9px "Yu Gothic", sans-serif;
