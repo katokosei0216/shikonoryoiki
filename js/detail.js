@@ -1,8 +1,5 @@
-// detail.php の場所（detail.html からの相対パス）
 const DETAIL_API = '../php/detail.php';
-// review.php の場所（口コミ・評価）
 const REVIEW_API = '../php/review.php';
-// 商品のお気に入り状態をMySQLに保存するAPI
 const FAVORITES_API = '../php/favorites.php';
 
 const CATEGORY_NAMES = {
@@ -18,14 +15,12 @@ const CATEGORY_NAMES = {
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-// 要素が無くてもエラーにならない textContent 設定
 const setText = (id, text) => {
   const el = document.getElementById(id);
   if (el) el.textContent = text;
   return el;
 };
 
-// 「検索へ戻る」リンクの遷移先カテゴリーを更新
 function updateDetailBackLink(code) {
   const link = document.getElementById('backToSearchLink');
   if (!link) return;
@@ -48,7 +43,6 @@ function updateDetailBackLink(code) {
   link.textContent = '← 検索へ戻る';
 }
 
-// 1〜5 を ●●●○○ 形式に
 const dots = n => {
   const v = Number(n);
   if (!Number.isInteger(v) || v < 1 || v > 5) return null;
@@ -59,10 +53,6 @@ const METHOD_LABELS = { shake: 'シェイク', build: 'ビルド', stir: 'ステ
 const GLASS_LABELS  = { short: 'ショート', long: 'ロング' };
 const WINE_LABELS   = { '泡': 'スパークリング' };
 
-// 電子タバコ48商品の商品名→画像番号。新しいIQOS画像.zipの1.png～48.pngを
-// 登録SQLの48商品と既存の銘柄別画像に照合し、5001.webp～5048.webpへ差し替え。
-// DB商品IDが自動採番で変わっても商品名からのみ確定し、不明な名前は画像なしにする。
-// 全角・半角スペースや記号の違いを吸収して照合する。
 const normalizeVapeName = name => String(name ?? '')
   .normalize('NFKC').replace(/[\s\u3000・･\-]/g, '').toLowerCase();
 const VAPE_IMAGE_BY_NAME = new Map([
@@ -122,9 +112,6 @@ function getVapeImageUrl(p) {
   return imageId ? `../assets/products/${imageId}.webp` : '';
 }
 
-// 紙タバコ画像: 商品名と商品IDの二重チェックで取り違えを防ぐ。
-// 更新画像では原本6042がソフトタイプ(ID=440)、原本6040がボックス(ID=442)。
-// 保存時はDBの商品IDに対応する6001～6100に正しく配置し直した。
 const normalizePaperName = name => String(name ?? '')
   .normalize('NFKC').replace(/[\s\u3000・･\-]/g, '').toLowerCase();
 const PAPER_IMAGE_BY_NAME = new Map([
@@ -234,23 +221,17 @@ function getVerifiedPaperImageUrl(p) {
   const productId = Number(p.product_id);
   const imageId = PAPER_IMAGE_BY_NAME.get(normalizePaperName(p.product_name));
   if (!Number.isInteger(productId) || !imageId) return '';
-  // 入れ替わり・重複登録・商品名変更があれば、誤った画像を出す代わりに画像なしにする。
   if (productId + 5600 !== imageId) return '';
   return `../assets/products/${imageId}.webp`;
 }
 
-// 商品画像は assets/products/{画像番号}.webp に統一。
-// 既存DBではウイスキー/日本酒は image_path に画像番号が入り、
-// ワイン/カクテルは NULL のため商品IDとカテゴリから画像番号を補完する。
 const IMAGE_ID_RANGES = {
   whisky:   { min: 1,   max: 100, offset: 1000 },
   sake:     { min: 101, max: 200, offset: 1900 },
   wine:     { min: 201, max: 300, offset: 2800 },
   cocktail: { min: 301, max: 400, offset: 3700 },
-  // 紙タバコ: 既存の画像対応は維持
   cigarette: { min: 401, max: 500, offset: 5600 },
   paper:     { min: 401, max: 500, offset: 5600 },
-  // 電子タバコは名前が一致しなければ画像なし（誤表示を避ける）
 };
 
 function getCategoryImageUrl(p) {
@@ -262,25 +243,18 @@ function getCategoryImageUrl(p) {
 }
 
 function resolveProductImageUrl(p) {
-  // 電子タバコ: 商品名が一致するときだけ表示。DBのIDや古いimage_pathを誤用しない。
   if (p.category_code === 'vape') return getVapeImageUrl(p);
-  // 紙タバコは番号だけではなくDBの商品名も照合する。画像不一致時の代替表示はしない。
   if (p.category_code === 'cigarette' || p.category_code === 'paper') {
     return getVerifiedPaperImageUrl(p);
   }
   const stored = String(p.image_path ?? '').trim();
-  // DBに保存されている画像番号（例: 1001, 2099）
   if (/^\d{4}$/.test(stored)) {
     return `../assets/products/${stored}.webp`;
   }
-  // 画像URLが明示されている場合は従来の動作も維持
   if (stored) return stored;
-
-  // image_path が NULL のカテゴリは商品IDから画像番号を取得
   return getCategoryImageUrl(p);
 }
 
-// 商品情報から「基本スペック」の行を組み立てる
 function buildSpecRows(p, d, code) {
   const rows = [];
   const add = (label, value) => {
@@ -290,8 +264,6 @@ function buildSpecRows(p, d, code) {
   if (code !== 'cocktail') {
     add('価格', p.price != null && p.price !== '' ? Number(p.price).toLocaleString() + '円' : null);
     if (code === 'cigarette' || code === 'paper') {
-      // tobacco_details の表示用に意味のある項目はすべて掲載する。
-      // 数値 0、フラグ 0、未登録(NULL)を区別する。
       const mg = value => value === null || value === undefined || value === '' || !Number.isFinite(Number(value))
         ? '未登録' : `${Number(value)}mg`;
       const yesNo = value => value === null || value === undefined || value === ''
@@ -315,7 +287,6 @@ function buildSpecRows(p, d, code) {
         ['is_long', 'ロング（100’s）'], ['is_slim', 'スリム']
       ]));
       add('包装タイプ', selected([['is_soft', 'ソフト'], ['is_box', 'ボックス']]));
-      // フラグの真偽も詳細画面で確認可能にし、DBに登録済みの条件を取りこぼさない。
       add('ショート', yesNo(d.is_short));
       add('標準（KS）', yesNo(d.is_king));
       add('ロング（100’s）', yesNo(d.is_long));
@@ -388,19 +359,15 @@ function renderProduct(data) {
   const p = data.product;
   const d = data.details || {};
   const code = p.category_code;
-  // URLにカテゴリがない直接アクセスでも、検索に戻る際のカテゴリを商品データから確定する。
   updateDetailBackLink(code);
 
-  // 上部メタ情報：カテゴリ | メーカー | 製造国(日本酒は都道府県)
   const origin = code === 'sake' ? d.prefecture : p.country_name;
   const meta = [CATEGORY_NAMES[code] || '商品', p.maker_name, origin].filter(Boolean).join(' | ');
   setText('detailMeta', meta);
 
-  // タイトル
   setText('detailTitle', p.product_name);
   document.title = p.product_name + ' | 嗜好の領域';
 
-  // 商品画像（紙タバコ・電子タバコを含む登録済み商品の画像を表示）
   const imgBox = document.getElementById('detailImage');
   if (imgBox) {
     const imageUrl = resolveProductImageUrl(p);
@@ -410,7 +377,6 @@ function renderProduct(data) {
       img.decoding = 'async';
       img.loading = 'eager';
       img.onerror = () => {
-        // 紙・電子タバコは失敗時のID推測フォールバック禁止（別商品の誤表示を防止）。
         const fallback = (code === 'cigarette' || code === 'paper' || code === 'vape')
           ? '' : getCategoryImageUrl(p);
         if (fallback && img.getAttribute('src') !== fallback) {
@@ -426,35 +392,58 @@ function renderProduct(data) {
     }
   }
 
-  // 口コミ入力欄は紙タバコにも使える表現に切り替える
   const reviewInput = document.getElementById('commentTextarea');
   if (reviewInput && (code === 'cigarette' || code === 'paper' || code === 'vape')) {
     reviewInput.placeholder = 'この商品の感想を入力...';
   }
 
-  // スペック表 + おすすめの飲み方
   const rows = buildSpecRows(p, d, code);
   if ((data.drink_styles || []).length) {
     rows.push(['おすすめの飲み方', data.drink_styles.join('、')]);
   }
   const specEl = document.getElementById('specList');
   if (specEl) {
-    specEl.innerHTML = rows.map(([k, v]) => `
-      <div style="display:flex;gap:12px;padding:6px 0;border-bottom:1px solid #2d2618;font-size:13px;">
-        <span style="width:130px;flex-shrink:0;color:var(--muted);">${esc(k)}</span>
-        <span style="color:#ddd;">${esc(v)}</span>
-      </div>`).join('') || '<p style="font-size:13px;color:var(--muted);">情報がありません。</p>';
+    specEl.replaceChildren();
+    if (rows.length) {
+      rows.forEach(([k, v]) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:12px;padding:6px 0;border-bottom:1px solid #2d2618;font-size:13px;';
+        const keyEl = document.createElement('span');
+        keyEl.style.cssText = 'width:130px;flex-shrink:0;color:var(--muted);';
+        keyEl.textContent = k;
+        const valEl = document.createElement('span');
+        valEl.style.color = '#ddd';
+        valEl.textContent = v;
+        row.append(keyEl, valEl);
+        specEl.appendChild(row);
+      });
+    } else {
+      const empty = document.createElement('p');
+      empty.style.cssText = 'font-size:13px;color:var(--muted);';
+      empty.textContent = '情報がありません。';
+      specEl.appendChild(empty);
+    }
   }
 
-  // タグ
   const tagBox = document.getElementById('tagList');
   if (tagBox) {
-    tagBox.innerHTML = (data.tags || [])
-      .map(t => `<span class="tag-badge">#${esc(t)}</span>`).join('')
-      || '<span style="font-size:13px;color:var(--muted);">タグはありません</span>';
+    tagBox.replaceChildren();
+    const tags = data.tags || [];
+    if (tags.length) {
+      tags.forEach(t => {
+        const badge = document.createElement('span');
+        badge.className = 'tag-badge';
+        badge.textContent = `#${t}`;
+        tagBox.appendChild(badge);
+      });
+    } else {
+      const empty = document.createElement('span');
+      empty.style.cssText = 'font-size:13px;color:var(--muted);';
+      empty.textContent = 'タグはありません';
+      tagBox.appendChild(empty);
+    }
   }
 
-  // 説明文（右側 + 拡大モーダル）
   const desc = p.description || '説明文はまだ登録されていません。';
   ['descText', 'descModalText'].forEach(id => {
     const el = setText(id, desc);
@@ -485,18 +474,15 @@ async function loadProduct() {
   }
 }
 
-// ====================================================================
-// 口コミ・評価
-// ====================================================================
-const MINI_REVIEW_COUNT = 5;   // 画面の小さい一覧に出す件数
+const MINI_REVIEW_COUNT = 5;
 
 const reviewState = {
-  productId: null,   // 表示中の商品ID
-  csrf: '',          // 保存・削除に必要な合言葉(review.php から受け取る)
+  productId: null,
+  csrf: '',
   summary: { count: 0, average: null },
-  mine: null,        // 自分の口コミ { review_id, rating, comment } / まだなら null
-  reviews: [],       // この商品への口コミ一覧
-  showAll: false     // 最新5件と、取得済み一覧の表示を切り替える
+  mine: null,
+  reviews: [],
+  showAll: false
 };
 
 const starText = n => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -509,18 +495,15 @@ function mk(tag, className, text) {
   return e;
 }
 
-// ログインが必要なときの案内
 function showLoginPrompt(text) {
   setText('loginPromptText', text || 'この機能を利用するにはログインが必要です。');
   openModal('loginPromptModal');
 }
 
-// review.php を呼ぶ。失敗しても { ok:false, message } を返す(401 はログイン案内を出して null)
 async function callReviewApi(url, init) {
   try {
     const res = await fetch(url, init);
     if (res.status === 401) {
-      // GET（一覧表示）はゲストにも公開。POST（投稿・編集・削除）だけ案内を出す。
       if (init && (init.method || 'GET').toUpperCase() !== 'GET') {
         showLoginPrompt('口コミの投稿・編集・削除にはログインが必要です。');
       }
@@ -545,7 +528,6 @@ function postReview(payload) {
   });
 }
 
-// ----- 星の入力欄 -----
 function getStarEls() {
   return document.querySelectorAll('.star-rating-select .star');
 }
@@ -572,12 +554,10 @@ function updateCommentCounter() {
   setText('commentCounter', `${textarea ? Array.from(textarea.value).length : 0} / 1000文字`);
 }
 
-// ----- 一覧の取得 -----
 async function loadReviews() {
   const refresh = document.getElementById('refreshReviewsBtn');
   if (refresh) refresh.disabled = true;
   try {
-    // 常に商品IDを指定し、キャッシュを使用せず最新の口コミを取得する。
     const data = await callReviewApi(
       REVIEW_API + '?product_id=' + encodeURIComponent(reviewState.productId),
       { credentials: 'same-origin', cache: 'no-store' }
@@ -606,7 +586,6 @@ async function loadReviews() {
   }
 }
 
-// 一覧の場所にメッセージを出す
 function showReviewMessage(text) {
   ['reviewListMini', 'reviewListModal'].forEach(id => {
     const box = document.getElementById(id);
@@ -619,7 +598,6 @@ function showReviewMessage(text) {
   });
 }
 
-// 平均と件数
 function renderReviewSummary() {
   const box = document.getElementById('reviewSummary');
   if (!box) return;
@@ -629,7 +607,6 @@ function renderReviewSummary() {
     : 'まだ評価はありません';
 }
 
-// 口コミ1件のカード
 function buildReviewCard(r, truncated) {
   const card = mk('div', 'comment-card');
 
@@ -641,8 +618,6 @@ function buildReviewCard(r, truncated) {
   card.appendChild(user);
 
   const text = mk('div', 'comment-text' + (truncated ? ' truncated' : ''), r.comment || '（コメントなし）');
-  // 改行・長い連続文字の折り返しはCSSが担当する。
-  // ここでインラインのwhite-spaceを指定すると通常一覧の省略表示を上書きしてしまう。
   card.appendChild(text);
 
   const meta = mk('div', '', formatDate(r.created_at));
@@ -651,7 +626,6 @@ function buildReviewCard(r, truncated) {
   meta.style.marginTop = '4px';
   card.appendChild(meta);
 
-  // 自分の口コミだけ、削除ボタンを出す
   if (r.is_mine) {
     const del = mk('button', 'icon-btn', '削除');
     del.type = 'button';
@@ -662,7 +636,6 @@ function buildReviewCard(r, truncated) {
   return card;
 }
 
-// この商品の口コミを最大5件プレビュー。6件以上なら全件表示へ切り替え可能。
 function renderReviewLists() {
   const all = reviewState.reviews;
   const total = Math.max(0, Number(reviewState.summary.count) || 0);
@@ -682,7 +655,6 @@ function renderReviewLists() {
     }
   }
 
-  // 「最新5件」は必ず5件あるという意味ではなく、最大5件の意味。
   setText('reviewListHeading', reviewState.showAll
     ? 'みんなの口コミ（この商品の一覧）'
     : 'みんなの口コミ（この商品の最新5件）');
@@ -701,7 +673,6 @@ function renderReviewLists() {
   renderReviewModalList();
 }
 
-// 拡大モーダル: 星の数 と キーワード(コメント・ユーザー名)で絞り込む
 function renderReviewModalList() {
   const box = document.getElementById('reviewListModal');
   if (!box) return;
@@ -731,7 +702,6 @@ function renderReviewModalList() {
   list.forEach(r => box.appendChild(buildReviewCard(r, false)));
 }
 
-// 入力欄: 自分の口コミがあれば、その内容を入れて「更新する」にする
 function fillReviewForm() {
   const textarea = document.getElementById('commentTextarea');
   const submit = document.getElementById('submitCommentBtn');
@@ -745,8 +715,6 @@ function fillReviewForm() {
   if (del) del.style.display = mine ? '' : 'none';
 }
 
-// ----- 投稿・更新 -----
-// 投稿の成否は #reviewFeedback に表示する。ブラウザー上部の alert は出さない。
 async function saveReview() {
   if (!isLoggedIn) {
     showLoginPrompt('口コミを投稿するにはログインが必要です。');
@@ -799,7 +767,6 @@ async function saveReview() {
   }
 }
 
-// ----- 削除(自分の口コミだけ) -----
 async function deleteReview(reviewId) {
   if (!isLoggedIn) {
     showLoginPrompt('口コミを削除するにはログインが必要です。');
@@ -823,7 +790,6 @@ function initReviews() {
   if (!id || !/^\d+$/.test(id)) return;
   reviewState.productId = id;
 
-  // サンプルの表示を消して、読み込み中にする
   showReviewMessage('読み込み中...');
 
   const submit = document.getElementById('submitCommentBtn');
@@ -852,13 +818,11 @@ function initReviews() {
   }
   updateCommentCounter();
 
-  // 拡大モーダルの絞り込み
   const starFilter = document.getElementById('reviewStarFilter');
   if (starFilter) starFilter.addEventListener('change', renderReviewModalList);
   const keyword = document.getElementById('reviewKeyword');
   if (keyword) keyword.addEventListener('input', renderReviewModalList);
 
-  // 別の利用者による新規投稿を手動で取得できるようにする。
   const refresh = document.getElementById('refreshReviewsBtn');
   if (refresh) refresh.addEventListener('click', loadReviews);
   const toggle = document.getElementById('toggleReviewListBtn');
@@ -874,7 +838,6 @@ document.addEventListener('DOMContentLoaded', () => {
   updateDetailBackLink();
   loadProduct();
 
-  // 星評価：選択済みの最後の星をもう一度押すと解除
   const stars = document.querySelectorAll('.star-rating-select .star');
   stars.forEach((star, index) => {
     star.addEventListener('click', () => {
@@ -889,16 +852,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // 口コミ・評価(一覧の表示、投稿、更新、削除)
   initReviews();
-
-  // 商品のお気に入り状態の読み込み
   initFavorite();
 });
 
-// ====================================================================
-// お気に入り: favorites.php に保存し、マイページの一覧へ反映する
-// ====================================================================
 const favoriteState = {
   productId: null,
   csrf: '',
@@ -933,7 +890,6 @@ async function fetchFavoriteState() {
       { credentials: 'same-origin', cache: 'no-store' }
     );
     if (res.status === 401) {
-      // 旧版APIが401を返しても、閲覧だけでモーダルを開かない。
       favoriteState.ready = true;
       favoriteState.isFavorite = false;
       return;
@@ -952,7 +908,6 @@ async function fetchFavoriteState() {
   }
 }
 
-// HTMLの「お気に入り」ボタンから呼ばれる
 async function toggleFavorite() {
   if (!favoriteState.productId || favoriteState.busy) return;
   if (!isLoggedIn) {

@@ -1,14 +1,9 @@
-// search.php の場所（search.html からの相対パス）。置き場所に合わせてここだけ変更する
 const SEARCH_API = '../php/search.php';
 
 document.addEventListener('DOMContentLoaded', () => {
   const params = new URLSearchParams(window.location.search);
-  // 旧リンク(category=paper)も紙タバコ(cigarette)として扱う
   const rawCategory = params.get('category') || 'whisky';
   const category = (rawCategory === 'paper') ? 'cigarette' : rawCategory;
-
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
-    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   const categoryNames = {
     whisky: 'ウイスキー',
@@ -19,13 +14,11 @@ document.addEventListener('DOMContentLoaded', () => {
     vape: '電子タバコ'
   };
 
-  // 1. カテゴリ表示更新
   const catBadge = document.getElementById('selectedCategoryBadge');
   if (catBadge) {
     catBadge.textContent = '◆ ' + (categoryNames[category] || 'お酒');
   }
 
-  // 2. 製造国 vs 製造都道府県 の切り替え（ラベルのみ。候補はDBから取得）
   const countryLabel = document.getElementById('countryLabel');
   const countryInput = document.getElementById('countryInput');
   const countryList = document.getElementById('countryDatalist');
@@ -40,17 +33,25 @@ document.addEventListener('DOMContentLoaded', () => {
     if (countryInput) countryInput.placeholder = '例: スコットランド, 日本...';
   }
 
-  // DBから候補を取得して datalist に反映
+  function fillDatalist(listEl, values) {
+    if (!listEl) return;
+    listEl.replaceChildren();
+    for (const v of values || []) {
+      const opt = document.createElement('option');
+      opt.value = v;
+      listEl.appendChild(opt);
+    }
+  }
+
   async function loadOptions() {
     try {
       const res = await fetch(SEARCH_API + '?mode=options&category=' + encodeURIComponent(category));
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'error');
-      const toOptions = arr => arr.map(v => `<option value="${esc(v)}">`).join('');
-      if (countryList) countryList.innerHTML = toOptions(data.countries || []);
-      if (makerList) makerList.innerHTML = toOptions(data.makers || []);
-      if (brandList) brandList.innerHTML = toOptions(data.brands || []);
-      // シリーズ・種類はDBの登録値を選択肢にする（未登録の固定候補は出さない）
+      fillDatalist(countryList, data.countries);
+      fillDatalist(makerList, data.makers);
+      fillDatalist(brandList, data.brands);
+
       if (category === 'vape') {
         const updateCheckboxes = (id, name, values) => {
           const box = document.getElementById(id);
@@ -76,17 +77,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // 3. カクテルのみ「基本情報」セクション全体を非表示にする
   const basicInfoSection = document.getElementById('basicInfoSection');
   if (basicInfoSection) {
-    if (category === 'cocktail') {
-      basicInfoSection.style.display = 'none';
-    } else {
-      basicInfoSection.style.display = 'block';
-    }
+    basicInfoSection.style.display = (category === 'cocktail') ? 'none' : 'block';
   }
 
-  // 4. 種別固有のチェックボックス切り替え
   const whiskyOpts = document.getElementById('whiskySpecific');
   const sakeOpts = document.getElementById('sakeSpecific');
   const wineOpts = document.getElementById('wineSpecific');
@@ -99,16 +94,16 @@ document.addEventListener('DOMContentLoaded', () => {
   if (cocktailOpts) cocktailOpts.style.display = (category === 'cocktail') ? 'block' : 'none';
   if (paperOpts) paperOpts.style.display = (category === 'cigarette') ? 'block' : 'none';
 
-  // 電子タバコは専用パネルだけを表示。お酒用の度数・年代・国・味/酸味は排除する。
   const normalGrid = document.querySelector('#searchForm > .filter-grid');
   const vapeGrid = document.getElementById('vapeFilterGrid');
   if (category === 'vape') {
-    if (normalGrid) normalGrid.hidden = true;
-    if (normalGrid) normalGrid.style.display = 'none';
+    if (normalGrid) {
+      normalGrid.hidden = true;
+      normalGrid.style.display = 'none';
+    }
     if (vapeGrid) vapeGrid.hidden = false;
   }
 
-  // 4-2. 紙たばこ: 不要な項目を隠し、値段の選択肢を紙たばこ向けに差し替える
   if (category === 'cigarette') {
     ['scoreSection', 'countryFilterGroup', 'ageFilterGroup', 'abvFilterGroup'].forEach(id => {
       const el = document.getElementById(id);
@@ -116,30 +111,31 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     const yen = [300, 400, 450, 500, 550, 600];
     document.querySelectorAll('select[name="price_min"], select[name="price_max"]').forEach(sel => {
-      const first = sel.options[0].outerHTML; // 「下限なし」「上限なし」
-      sel.innerHTML = first + yen.map(v => `<option value="${v}">${v}円</option>`).join('');
+      const firstOption = sel.options[0] ? sel.options[0].cloneNode(true) : null;
+      sel.replaceChildren();
+      if (firstOption) sel.appendChild(firstOption);
+      yen.forEach(v => {
+        const opt = document.createElement('option');
+        opt.value = String(v);
+        opt.textContent = `${v}円`;
+        sel.appendChild(opt);
+      });
     });
   }
 
-  // 5. 5段階評価ボタンの2回目クリックで選択解除する処理（確実動作版）
   const ratingInputs = document.querySelectorAll('.rating-options input[type="radio"]');
-
   ratingInputs.forEach(radio => {
-    // マウスが押された瞬間の状態を記録しておく
     radio.addEventListener('mousedown', function() {
       this.dataset.wasChecked = this.checked ? "true" : "false";
     });
 
-    // クリックされたときの処理
     radio.addEventListener('click', function() {
-      // 「もともと選択されていた状態」でクリックされた場合はチェックを外す
       if (this.dataset.wasChecked === "true") {
         this.checked = false;
         this.dataset.wasChecked = "false";
         this.dispatchEvent(new Event('change', { bubbles: true }));
       } else {
         this.dataset.wasChecked = "true";
-        // 同じグループの他のボタンの状態をリセット
         document.querySelectorAll(`input[type="radio"][name="${this.name}"]`).forEach(other => {
           if (other !== this) other.dataset.wasChecked = "false";
         });
@@ -147,13 +143,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // 6. 検索実行と結果描画
   const form = document.getElementById('searchForm');
   const grid = document.getElementById('resultGrid');
   const countEl = document.getElementById('resultCount');
   const pagerEl = document.getElementById('pager');
 
-  // カテゴリーごとに検索状態を sessionStorage に保存するキー
   const STATE_STORAGE_KEY = `shikonoryoiki_search_state_${category}`;
 
   function saveSearchState(page) {
@@ -198,7 +192,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return 1;
       }
 
-      // 一旦チェック系をリセットしてから復元
       form.querySelectorAll('input[type="checkbox"], input[type="radio"]').forEach(el => {
         el.checked = false;
         el.dataset.wasChecked = 'false';
@@ -232,7 +225,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function renderPager(current, total) {
-    pagerEl.innerHTML = '';
+    pagerEl.replaceChildren();
     if (total <= 1) return;
     const add = (label, page, disabled = false, active = false) => {
       const b = document.createElement('button');
@@ -249,7 +242,6 @@ document.addEventListener('DOMContentLoaded', () => {
       pagerEl.appendChild(b);
     };
     add('← 前へ', current - 1, current === 1);
-    // 現在ページの前後2ページ + 先頭・末尾を表示
     let last = 0;
     for (let i = 1; i <= total; i++) {
       if (i === 1 || i === total || Math.abs(i - current) <= 2) {
@@ -266,10 +258,53 @@ document.addEventListener('DOMContentLoaded', () => {
     add('次へ →', current + 1, current === total);
   }
 
+  function buildResultCard(p) {
+    const a = document.createElement('a');
+    a.className = 'answer-card';
+    a.href = `detail.html?id=${encodeURIComponent(p.product_id)}&from=search&category=${encodeURIComponent(category)}`;
+
+    const badge = document.createElement('span');
+    badge.style.cssText = 'font-size:11px;color:var(--gold);';
+    badge.textContent = category.toUpperCase();
+
+    const title = document.createElement('strong');
+    title.style.cssText = 'font-size:16px;color:var(--cream);';
+    title.textContent = p.product_name;
+
+    const subText = (category === 'cigarette')
+      ? [
+          p.brand,
+          p.tar_mg != null ? `タール ${Number(p.tar_mg)}mg` : null,
+          p.nicotine_mg != null ? `ニコチン ${Number(p.nicotine_mg)}mg` : null,
+          p.price != null ? Number(p.price).toLocaleString() + '円' : null
+        ].filter(Boolean).join(' / ')
+      : (category === 'vape')
+        ? [
+            p.product_line, p.type_label,
+            p.strength_score != null ? `吸いごたえ ${Number(p.strength_score)}/5` : '吸いごたえ 未評価',
+            p.aroma_score != null ? `香り ${Number(p.aroma_score)}/5` : null,
+            p.richness_score != null ? `コク ${Number(p.richness_score)}/5` : null
+          ].filter(Boolean).join(' / ')
+        : [
+            p.prefecture || p.country_name || p.base_liquor_name,
+            p.abv ? p.abv + '%' : null
+          ].filter(Boolean).join(' / ');
+
+    const sub = document.createElement('span');
+    sub.style.cssText = 'font-size:12px;color:#aaa;';
+    sub.textContent = subText;
+
+    const more = document.createElement('small');
+    more.style.color = 'var(--muted)';
+    more.textContent = '詳細を見る →';
+
+    a.append(badge, title, sub, more);
+    return a;
+  }
+
   async function runSearch(page = 1) {
     saveSearchState(page);
     const q = new URLSearchParams(new FormData(form));
-    // 電子タバコ検索では、非表示にしたお酒用入力欄をリクエストに送らない。
     if (category === 'vape') {
       for (const key of [...q.keys()]) {
         if (key !== 'keyword' && !key.startsWith('vape_')) q.delete(key);
@@ -287,38 +322,22 @@ document.addEventListener('DOMContentLoaded', () => {
       const to = Math.min(data.page * data.per_page, data.total);
       countEl.textContent = `${data.total} 件見つかりました（${from}〜${to} 件を表示）`;
       renderPager(data.page, totalPages);
-      grid.innerHTML = data.items.map(p => {
-        const sub = (category === 'cigarette')
-          ? [
-              p.brand,
-              p.tar_mg != null ? `タール ${Number(p.tar_mg)}mg` : null,
-              p.nicotine_mg != null ? `ニコチン ${Number(p.nicotine_mg)}mg` : null,
-              p.price != null ? Number(p.price).toLocaleString() + '円' : null
-            ].filter(Boolean).join(' / ')
-          : (category === 'vape')
-            ? [
-                p.product_line, p.type_label,
-                p.strength_score != null ? `吸いごたえ ${Number(p.strength_score)}/5` : '吸いごたえ 未評価',
-                p.aroma_score != null ? `香り ${Number(p.aroma_score)}/5` : null,
-                p.richness_score != null ? `コク ${Number(p.richness_score)}/5` : null
-              ].filter(Boolean).join(' / ')
-            : [
-                p.prefecture || p.country_name || p.base_liquor_name,
-                p.abv ? p.abv + '%' : null
-              ].filter(Boolean).join(' / ');
-        return `
-          <a href="detail.html?id=${encodeURIComponent(p.product_id)}&amp;from=search&amp;category=${encodeURIComponent(category)}" class="answer-card">
-            <span style="font-size:11px;color:var(--gold);">${esc(category.toUpperCase())}</span>
-            <strong style="font-size:16px;color:var(--cream);">${esc(p.product_name)}</strong>
-            <span style="font-size:12px;color:#aaa;">${esc(sub)}</span>
-            <small style="color:var(--muted);">詳細を見る →</small>
-          </a>`;
-      }).join('') || '<p style="color:var(--muted)">該当する商品がありません。</p>';
+
+      grid.replaceChildren();
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (items.length) {
+        items.forEach(p => grid.appendChild(buildResultCard(p)));
+      } else {
+        const empty = document.createElement('p');
+        empty.style.color = 'var(--muted)';
+        empty.textContent = '該当する商品がありません。';
+        grid.appendChild(empty);
+      }
     } catch (e) {
       console.error(e);
       countEl.textContent = '検索に失敗しました。';
-      grid.innerHTML = '';
-      pagerEl.innerHTML = '';
+      grid.replaceChildren();
+      pagerEl.replaceChildren();
     }
   }
 
@@ -347,25 +366,22 @@ function resetFilters() {
   }
 }
 
-//上に戻るボタン
 document.addEventListener('DOMContentLoaded', () => {
-    const scrollTopBtn = document.getElementById('scrollTopBtn');
-    if (!scrollTopBtn) return;
+  const scrollTopBtn = document.getElementById('scrollTopBtn');
+  if (!scrollTopBtn) return;
 
-    // スクロール量に応じて表示・非表示を切り替え
-    window.addEventListener('scroll', () => {
-        if (window.scrollY > 250) {
-            scrollTopBtn.classList.add('is-visible');
-        } else {
-            scrollTopBtn.classList.remove('is-visible');
-        }
-    }, { passive: true });
+  window.addEventListener('scroll', () => {
+    if (window.scrollY > 250) {
+      scrollTopBtn.classList.add('is-visible');
+    } else {
+      scrollTopBtn.classList.remove('is-visible');
+    }
+  }, { passive: true });
 
-    // クリックでスムーズに一番上へ移動
-    scrollTopBtn.addEventListener('click', () => {
-        window.scrollTo({
-            top: 0,
-            behavior: 'smooth'
-        });
+  scrollTopBtn.addEventListener('click', () => {
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth'
     });
+  });
 });

@@ -1,3 +1,5 @@
+const MAX_PASSWORD_LENGTH = 72;
+
 document.addEventListener('DOMContentLoaded', () => {
   const form = document.getElementById('registerForm');
   if (form) {
@@ -41,6 +43,12 @@ function handleRegisterSubmit(e) {
   if (password.length < 8) {
     e.preventDefault();
     showError('パスワードは8文字以上で入力してください。');
+    return;
+  }
+
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    e.preventDefault();
+    showError(`パスワードは${MAX_PASSWORD_LENGTH}文字以内で入力してください。`);
     return;
   }
 
