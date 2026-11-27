@@ -1,16 +1,16 @@
-// ★ログイン状態の確認ログ(ブラウザの F12 → Console に出る)。直ったら false にする
+// ★ログイン状態の確認。直ったら false
 const DEBUG_AUTH = false;
 
-// ログインなしで見せてよいページ(<body> の class で判定する)
+// ログインなしで見せてよいページ
 const PUBLIC_PAGE_CLASSES = ['login-page', 'register-page'];
 
-// 公開ページはログイン照会が遅れてもすぐ表示する。会員情報を含むマイページだけ事前に隠す。
+// 公開ページはログイン照会が遅れてもすぐ表示,会員情報を含むマイページだけ事前に隠す
 if (document.body && document.body.classList.contains('mypage-page')) {
   document.documentElement.style.visibility = 'hidden';
 }
 
-// 詳細ページのカテゴリ/遷移元はURLパラメータを優先する。
-// 旧URL(detail.html?id=...)にも対応するため、同一オリジンの参照元も調べる。
+// 詳細ページのカテゴリ/遷移元はURLパラメータを優先
+// 旧URL(detail.html?id=...)にも対応するため、同一オリジンの参照元も調べる
 const DETAIL_CATEGORY_CODES = ['whisky', 'cocktail', 'sake', 'wine', 'paper', 'vape', 'cigarette'];
 function validDetailCategory(code) {
   return DETAIL_CATEGORY_CODES.includes(code);
@@ -47,8 +47,8 @@ function getDetailReturnContext() {
   };
 }
 
-// 商品取得後のカテゴリがURLと異なる場合も、検索の戻り先を正しく設定する。
-// detail.js の方が先にAPI応答を受け取った場合は buildHeader から参照される。
+// 商品取得後のカテゴリがURLと異なる場合も、検索の戻り先を正しく設定
+// detail.js の方が先にAPI応答を受け取った場合は buildHeader から参照
 function updateDetailBackLink(category) {
   if (!validDetailCategory(category)) return;
   window.detailCategoryCode = category;
